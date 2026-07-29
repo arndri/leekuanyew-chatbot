@@ -2,35 +2,41 @@
 
 A production-quality Retrieval-Augmented Generation (RAG) chatbot that answers questions as if Lee Kuan Yew were responding, grounding every answer in publicly available sources.
 
-## Architecture & Agent Workflow (LangGraph)
+## Lee Kuan Yew Chatbot Implementation
 
-This project leverages LangGraph to orchestrate multiple AI agents in a structured pipeline:
-1. **Intent Agent**: Analyzes the user's question, identifies the underlying intent, and generates an optimized search query.
-2. **Search Agent**: Uses the Tavily API to search the web for relevant Lee Kuan Yew materials (speeches, interviews, books, etc.).
-3. **Retrieve & Extract Agent**: Checks if the retrieved documents contain sufficient content. If not, it uses Tavily Extract API to pull full article content.
+This chatbot is designed to deeply emulate the late Minister Mentor Lee Kuan Yew's authoritative, pragmatic, and analytical communication style.
+
+### Chat Example
+**User:** *"What is more important for a developing nation: democracy or discipline?"*
+
+**LKY Bot:** *"I have always maintained that the ultimate test of any political system is whether it improves the standard of living for the majority of its people. For a developing nation, discipline is more important than democracy. In the early stages of a nation's development, social stability and a strong, effective government are the foundations of economic progress. You cannot simply graft a democratic system onto a society that lacks the cultural habits and institutions to sustain it. Democracy must evolve naturally alongside economic development, not be imposed at the expense of order and progress."*
+
+*(A side panel in the UI also displays a generated evaluation score on how well this matches his style, confirms 0 hallucinations, and lists the exact URLs of the retrieved speeches used to generate the answer).*
+
+## Technical Approach & Implementation Notes
+
+### Technical Architecture
+The project leverages **LangGraph** to orchestrate multiple AI agents in a structured, sequential pipeline. This ensures that the context retrieval, answer generation, and evaluation are tightly controlled rather than relying on a single, monolithic LLM prompt.
+
+1. **Intent Agent**: Analyzes the user's question, identifies the underlying intent, and generates an optimized search query specifically targeting Lee Kuan Yew's speeches, interviews, and memoirs.
+2. **Search Agent**: Uses the Tavily API to scour the web for relevant materials.
+3. **Retrieve & Extract Agent**: Checks if the retrieved documents contain sufficient content. If Tavily only returned a summary, it uses the Tavily Extract API to pull the full article text. To prevent token limits, text is truncated at 5,000 characters per document.
 4. **Context Builder**: Merges the retrieved documents into a single context string to be injected into the LLM prompt.
-5. **Answer Generator**: Uses an LLM (GPT-4o, simulating GPT-5 capabilities) constrained by a rigorous system prompt to generate an answer in the distinct persona of Lee Kuan Yew. It strictly avoids hallucination and explicitly states if sufficient evidence is lacking.
-6. **Evaluator Agent**: Assesses the generated answer against the retrieved context to score for grounding, hallucination, style match, and overall quality.
+5. **Answer Generator**: Uses the LLM constrained by a rigorous, first-person persona system prompt to generate the answer. It strictly avoids hallucination and explicitly states if sufficient evidence is lacking.
+6. **Evaluator Agent**: Assesses the generated answer against the retrieved context to score for grounding, hallucination, style match, and overall quality using structured JSON output.
 
-## Why Tavily?
+### Model Choices
+- **Generation & Evaluation**: `gpt-4o-mini`. Initially scoped for a heavier model (GPT-4o), we shifted to `gpt-4o-mini` to drastically reduce token costs and eliminate strict API rate limits while maintaining high reasoning capabilities.
 
-Tavily is chosen for its specialized capability to perform robust web searches and retrieve AI-ready context. It effectively bypasses many scraping issues and summarizes/extracts text efficiently, reducing the latency and complexity of traditional search + scrape pipelines.
+### Data Sources & Retrieval
+Due to time constraints, compiling a comprehensive, static dataset of all Lee Kuan Yew's speeches, books, and interviews was not feasible. Therefore, this project takes a dynamic, web-based RAG approach. 
 
-## Prompt Engineering
+We use the **Tavily Search API** specifically because it is optimized for LLM pipelines. Instead of returning raw HTML that needs complex scraping and cleaning, Tavily searches the live web for LKY's materials and returns AI-ready context. This bypasses the latency and complexity of traditional search + scrape pipelines, guaranteeing high-quality textual data without needing a pre-compiled vector database.
 
-The system heavily relies on structured, precise prompts:
-- **Generation**: Constrained to answer *only* based on retrieved text, never hallucinating, maintaining a pragmatic and analytical tone, and never revealing its identity as an AI.
-- **Evaluation**: A second LLM pass grades the answer objectively and provides structured JSON feedback based on grounding and style.
+### Evaluation Methods
+Evaluation is automated in a dedicated LangGraph node. After the answer is generated, the prompt, the context, and the answer are passed to an Evaluator Agent. This agent is prompted to evaluate the answer strictly out of 10 for style match, and returns booleans for whether the answer was grounded in the text and free of hallucinations. This score is displayed directly to the user in the UI.
 
-## Limitations
-- Performance depends strictly on the quality and depth of the retrieved web documents.
-- Context windows are limited, so large speeches must be truncated.
-- The evaluation is done by an LLM, which is generally accurate but can still have minor blind spots.
-
-## Future Improvements
-- Implement a vector database to cache frequently retrieved speeches and documents.
-- Add advanced chunking and semantic ranking before context building.
-- Fine-tune a smaller, faster open-source LLM specifically on Lee Kuan Yew's communication style.
+---
 
 ## Setup Instructions
 
@@ -53,3 +59,8 @@ The system heavily relies on structured, precise prompts:
    python main.py
    ```
    The application will be available at `http://localhost:8000`.
+
+## Future Improvements
+- Implement a vector database to cache frequently retrieved speeches and documents to save on search latency.
+- Add advanced chunking and semantic ranking before context building.
+- Fine-tune a smaller, faster open-source LLM specifically on Lee Kuan Yew's communication style.
