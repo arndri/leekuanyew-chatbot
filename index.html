@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>What Would Lee Kuan Yew Do?</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        gray: {
+                            900: '#111827',
+                            800: '#1F2937',
+                            700: '#374151',
+                            100: '#F3F4F6'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #111827; color: #F3F4F6; }
+        .spinner {
+            border: 3px solid rgba(255,255,255,0.1);
+            width: 24px; height: 24px;
+            border-radius: 50%;
+            border-left-color: #10B981;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="h-screen flex flex-col font-sans antialiased">
+    <header class="bg-gray-800 p-4 shadow-md flex justify-between items-center">
+        <h1 class="text-xl font-bold tracking-wide">What Would Lee Kuan Yew Do?</h1>
+        <button id="themeToggle" class="text-sm px-3 py-1 bg-gray-700 rounded hover:bg-gray-600 transition">Light/Dark</button>
+    </header>
+
+    <main class="flex-1 overflow-hidden flex">
+        <!-- Chat Area -->
+        <div class="flex-1 flex flex-col p-4">
+            <div id="chatHistory" class="flex-1 overflow-y-auto space-y-4 mb-4 pr-2">
+                <!-- Chat messages will appear here -->
+                <div class="bg-gray-800 p-4 rounded-lg self-start max-w-3xl border border-gray-700">
+                    <p class="text-gray-300">Ask a question, and I shall provide an answer grounded in my past speeches and writings.</p>
+                </div>
+            </div>
+
+            <div class="relative">
+                <input type="text" id="questionInput" class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg pl-4 pr-12 py-3 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="E.g., What are your thoughts on technological disruption?">
+                <button id="sendBtn" class="absolute right-2 top-2 bottom-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 rounded transition flex items-center justify-center">
+                    Send
+                </button>
+            </div>
+        </div>
+
+        <!-- Sidebar (References & Evaluation) -->
+        <aside class="w-80 bg-gray-800 border-l border-gray-700 flex flex-col p-4 overflow-y-auto hidden md:flex">
+            <h2 class="text-lg font-semibold border-b border-gray-700 pb-2 mb-4">Analysis Panel</h2>
+            
+            <div id="loadingIndicator" class="hidden flex-col items-center justify-center py-10 space-y-4">
+                <div class="spinner"></div>
+                <p class="text-sm text-gray-400">Researching archives...</p>
+            </div>
+
+            <div id="panelContent" class="hidden flex-col space-y-6">
+                <div>
+                    <h3 class="text-sm font-bold text-emerald-400 mb-2 uppercase tracking-wider">Evaluation Score</h3>
+                    <div class="bg-gray-900 p-3 rounded text-sm space-y-1">
+                        <div class="flex justify-between"><span>Grounded:</span> <span id="evalGrounded" class="font-mono"></span></div>
+                        <div class="flex justify-between"><span>Hallucination:</span> <span id="evalHallucination" class="font-mono"></span></div>
+                        <div class="flex justify-between"><span>Style (0-10):</span> <span id="evalStyle" class="font-mono text-emerald-400"></span></div>
+                        <div class="flex justify-between"><span>Overall (0-10):</span> <span id="evalOverall" class="font-mono text-emerald-400 font-bold"></span></div>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 class="text-sm font-bold text-emerald-400 mb-2 uppercase tracking-wider">Key References</h3>
+                    <ul id="referencesList" class="space-y-2 text-sm">
+                    </ul>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <script>
+        const input = document.getElementById('questionInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const chatHistory = document.getElementById('chatHistory');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const panelContent = document.getElementById('panelContent');
+        const themeToggle = document.getElementById('themeToggle');
+
+        themeToggle.addEventListener('click', () => {
+            document.documentElement.classList.toggle('dark');
+            if (document.documentElement.classList.contains('dark')) {
+                document.body.style.backgroundColor = '#111827';
+                document.body.style.color = '#F3F4F6';
+            } else {
+                document.body.style.backgroundColor = '#FFFFFF';
+                document.body.style.color = '#111827';
+            }
+        });
+
+        async function askQuestion() {
+            const question = input.value.trim();
+            if (!question) return;
+
+            // Add user message
+            appendMessage(question, 'user');
+            input.value = '';
+            
+            // Show loading
+            panelContent.classList.add('hidden');
+            loadingIndicator.classList.remove('hidden');
+            loadingIndicator.classList.add('flex');
+
+            try {
+                const res = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question })
+                });
+                
+                const data = await res.json();
+                
+                if (res.ok) {
+                    appendMessage(data.answer, 'bot');
+                    updatePanel(data.evaluation, data.references);
+                } else {
+                    appendMessage("Error: " + data.detail, 'error');
+                }
+            } catch (err) {
+                appendMessage("Network Error: " + err.message, 'error');
+            } finally {
+                loadingIndicator.classList.add('hidden');
+                loadingIndicator.classList.remove('flex');
+            }
+        }
+
+        function appendMessage(text, sender) {
+            const div = document.createElement('div');
+            div.className = `p-4 rounded-lg max-w-3xl border ${sender === 'user' ? 'bg-emerald-900 border-emerald-700 self-end ml-auto' : sender === 'error' ? 'bg-red-900 border-red-700' : 'bg-gray-800 border-gray-700'} whitespace-pre-wrap`;
+            div.innerHTML = `<p class="text-sm mb-1 opacity-70">${sender === 'user' ? 'You' : 'Lee Kuan Yew'}</p><p class="text-gray-200">${text}</p>`;
+            
+            if (sender === 'bot') {
+                const copyBtn = document.createElement('button');
+                copyBtn.className = "mt-2 text-xs text-gray-400 hover:text-white transition";
+                copyBtn.innerText = "Copy Response";
+                copyBtn.onclick = () => navigator.clipboard.writeText(text);
+                div.appendChild(copyBtn);
+            }
+            
+            chatHistory.appendChild(div);
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+        }
+
+        function updatePanel(evaluation, references) {
+            panelContent.classList.remove('hidden');
+            panelContent.classList.add('flex');
+
+            document.getElementById('evalGrounded').innerText = evaluation.grounded;
+            document.getElementById('evalHallucination').innerText = evaluation.hallucination;
+            document.getElementById('evalStyle').innerText = evaluation.style_score;
+            document.getElementById('evalOverall').innerText = evaluation.overall_score;
+
+            const refList = document.getElementById('referencesList');
+            refList.innerHTML = '';
+            references.forEach(ref => {
+                const li = document.createElement('li');
+                li.className = "bg-gray-900 p-2 rounded border border-gray-700 hover:border-emerald-500 transition";
+                li.innerHTML = `<a href="${ref.url}" target="_blank" class="text-emerald-400 hover:underline block truncate" title="${ref.title}">${ref.title}</a>`;
+                refList.appendChild(li);
+            });
+        }
+
+        sendBtn.addEventListener('click', askQuestion);
+        input.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') askQuestion();
+        });
+    </script>
+</body>
+</html>
